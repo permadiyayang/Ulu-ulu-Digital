@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Ulu-ulu Digital: Kendali Irigasi Cerdas</title>
+<script src="https://cdn.jsdelivr.net/npm/aframe@1.5.0/dist/aframe.min.js"></script>
+<style>
+:root{--bg:#f4f1ea;--card:#fff;--ink:#1d2a24;--mut:#5d6b64;--ac:#1f7a56;--acw:#fff;--bad:#b3402a;--bd:#d9d3c5;--sky1:#cfe6dc;--sky2:#8fbf9f;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#141a17;--card:#1e2723;--ink:#e8efe9;--mut:#9fb0a6;--ac:#4fc08d;--acw:#0e1a14;--bad:#ef8a73;--bd:#33423a;--sky1:#1c3a2f;--sky2:#0f241c;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#141a17;--card:#1e2723;--ink:#e8efe9;--mut:#9fb0a6;--ac:#4fc08d;--acw:#0e1a14;--bad:#ef8a73;--bd:#33423a;--sky1:#1c3a2f;--sky2:#0f241c;color-scheme:dark}
+*{box-sizing:border-box}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+header{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:10px 14px}
+h1{font-size:18px;margin:0}h2{font-size:16px;margin:0 0 6px}
+.pill{background:var(--card);border:1px solid var(--bd);border-radius:99px;padding:2px 12px;font-size:14px;white-space:nowrap}
+#stage{position:relative;height:42vh;min-height:250px;background:linear-gradient(var(--sky1),var(--sky2))}
+#stage a-scene{position:absolute;inset:0;width:100%;height:100%}
+#panel{max-width:760px;margin:0 auto;padding:12px 14px 28px}
+.tabs{display:flex;gap:6px;margin-bottom:10px;overflow-x:auto}
+.tab{flex:1;min-width:84px;padding:8px 6px;border:1px solid var(--bd);border-radius:10px;background:var(--card);color:var(--mut);font:inherit;font-size:13px;cursor:pointer}
+.tab.on{border-color:var(--ac);color:var(--ink);font-weight:600}.tab:disabled{opacity:.45;cursor:not-allowed}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:12px 14px;margin-bottom:10px}
+.mut{color:var(--mut);font-size:14px}
+button.b{font:inherit;border:1px solid var(--ac);background:var(--ac);color:var(--acw);border-radius:10px;padding:9px 14px;cursor:pointer;margin:4px 6px 4px 0}
+button.b.o{background:transparent;color:var(--ink);border-color:var(--bd)}button.b:disabled{opacity:.5}
+.opt{display:block;width:100%;text-align:left;font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--bd);border-radius:10px;padding:9px 12px;margin:6px 0;cursor:pointer}
+.opt.done{border-color:var(--ac);background:color-mix(in srgb,var(--ac) 14%,var(--bg))}.opt.sel{border-color:var(--ac);border-width:2px}
+.msg{min-height:1.4em;margin-top:6px;font-size:14px}.bad{color:var(--bad)}.good{color:var(--ac)}
+label{display:block;margin:10px 0 2px;font-size:14px}input[type=range]{width:100%;accent-color:var(--ac)}
+textarea{width:100%;font:inherit;background:var(--bg);color:var(--ink);border:1px solid var(--bd);border-radius:10px;padding:8px;min-height:60px}
+.tw{overflow-x:auto}table{border-collapse:collapse;width:100%;font-size:14px}td,th{border-bottom:1px solid var(--bd);padding:6px 8px;text-align:left}
+.hide{display:none}
+</style>
+</head>
+<body>
+<header><h1>Ulu-ulu Digital</h1><span class="pill" id="score">Skor 0</span></header>
+<div id="stage">
+<a-scene embedded cursor="rayOrigin:mouse" raycaster="objects:.hit" background="transparent:true" renderer="alpha:true" webxr="optionalFeatures:dom-overlay,hit-test;overlayElement:#panel">
+<a-entity camera look-controls wasd-controls="enabled:false" position="0 1.6 0.6"></a-entity>
+<a-entity light="type:ambient;intensity:.8"></a-entity>
+<a-entity light="type:directional;intensity:.7" position="1 3 1"></a-entity>
+</a-scene>
+</div>
+<main id="panel">
+<p class="mut" style="margin-top:0">Geser untuk memutar pandangan, tap komponen 3D untuk memilihnya. Di Android Chrome, tombol AR/VR muncul di pojok adegan 3D jika perangkat mendukung.</p>
+<div class="tabs" id="tabs"></div>
+<section id="s1" class="card"></section>
+<section id="s2" class="card hide"></section>
+<section id="s3" class="card hide"></section>
+<section id="s4" class="card hide"></section>
+</main>
+<script>
+const $=s=>document.querySelector(s);
+const el=(t,txt,cls,p)=>{const e=document.createElement(t);if(txt!=null)e.textContent=txt;if(cls)e.className=cls;if(p)p.appendChild(e);return e};
+const st={step:1,next:0,err:0,ran:false,ok:false,sc:null,hint:false,ans:false,pts:[0,0,0]};
+const C=[
+{n:'Sensor kelembapan tanah',d:'Mengubah kondisi tanah menjadi sinyal listrik.',col:'#3b8fd1',sh:'cylinder'},
+{n:'Mikrokontroler',d:'Membaca sinyal sensor lalu memutuskan tindakan.',col:'#2e9e6b',sh:'box'},
+{n:'Relay',d:'Saklar yang menyalakan beban daya besar atas perintah mikrokontroler.',col:'#e0a030',sh:'box'},
+{n:'Pompa dan katup',d:'Penggerak yang mengalirkan air ke petak.',col:'#8a63d2',sh:'cylinder'}];
+const POS=[2,0,3,1],LIST=[3,1,0,2];
+const sc=$('a-scene');
+function mk(t,at,p){const e=document.createElement(t);for(const k in at)e.setAttribute(k,at[k]);(p||sc).appendChild(e);return e}
+mk('a-plane',{rotation:'-90 0 0',width:4.6,height:4,position:'0 0 -2.6',color:'#3d6b4a',opacity:.9});
+mk('a-box',{position:'0 .02 -2.6',width:4.2,height:.04,depth:.18,color:'#3b8fd1'});
+const X=[-1.2,-.4,.4,1.2],comp=[];
+POS.forEach((ci,k)=>{const c=C[ci];const g=mk('a-entity',{position:X[k]+' 1.1 -1.8'});
+ const at=c.sh==='cylinder'?{radius:.18,height:.3,color:c.col,class:'hit'}:{width:.4,height:.28,depth:.28,color:c.col,class:'hit'};
+ const s=mk('a-'+c.sh,at,g);const l=mk('a-text',{value:c.n.split(' ')[0],align:'center',position:'0 .38 0',width:2.4,color:'#fff'},g);
+ s.addEventListener('click',()=>pick(ci));comp[ci]={s,l}});
+const PX=[-1.4,0,1.4],bars=[0,1,2].map(i=>{
+ mk('a-box',{position:PX[i]+' .05 -3.4',width:1.2,height:.1,depth:1.2,color:'#7a5a3a'});
+ mk('a-text',{value:['Hulu','Tengah','Hilir'][i],align:'center',position:PX[i]+' 1.15 -3.4',width:3,color:'#fff'});
+ return mk('a-box',{position:PX[i]+' .3 -3.4',width:.9,height:.4,depth:.9,color:'#2e9e6b',opacity:.85})});
+function setBar(i,m){const h=Math.max(.04,m/100);bars[i].setAttribute('height',h);bars[i].setAttribute('position',PX[i]+' '+(.1+h/2)+' -3.4');
+ bars[i].setAttribute('color',m<30?'#c9a24a':m>65?'#1d4f8a':'#2e9e6b')}
+[45,45,45].forEach((m,i)=>setBar(i,m));
+
+/* ---------- Skor dan tab ---------- */
+function upScore(){$('#score').textContent='Skor '+st.pts.reduce((a,b)=>a+b,0)}
+const names=['1 Rakit','2 Atur','3 Diagnosis','4 Hasil'];
+function tabs(){const t=$('#tabs');t.textContent='';names.forEach((n,i)=>{const b=el('button',n,'tab'+(st.cur===i+1?' on':''),t);b.disabled=i+1>st.step;b.onclick=()=>go(i+1)})}
+function go(n){st.cur=n;[1,2,3,4].forEach(i=>$('#s'+i).classList.toggle('hide',i!==n));tabs();if(n===4)final()}
+function unlock(n){if(st.step<n)st.step=n;go(n)}
+
+/* ---------- Tahap 1: Rakit (AR) ---------- */
+function s1(){const s=$('#s1');s.textContent='';
+ el('h2','Misi: jadilah ulu-ulu digital',null,s);
+ el('p','Ulu-ulu adalah petugas desa yang membagi air sawah secara bergilir dan adil. Tugasmu mengotomatiskan tugas itu untuk tiga petak: hulu, tengah, dan hilir.','mut',s);
+ el('p','Rakit rantai kendali. Tap komponen (di tombol ini atau di objek 3D) sesuai urutan aliran sinyal, mulai dari yang pertama menangkap kondisi lahan.',null,s);
+ LIST.forEach(ci=>{const b=el('button',C[ci].n+': '+C[ci].d,'opt',s);b.id='o'+ci;b.onclick=()=>pick(ci)});
+ st.m1=el('div',null,'msg',s)}
+function pick(ci){if(st.next>=4)return;const m=st.m1;
+ if(ci===st.next){st.next++;$('#o'+ci).classList.add('done');comp[ci].s.setAttribute('color','#5be39a');comp[ci].l.setAttribute('value',st.next+'. '+C[ci].n.split(' ')[0]);
+  m.className='msg good';m.textContent='Tepat. Komponen ke-'+st.next+' terpasang.';
+  if(st.next===4){st.pts[0]=Math.max(10,40-5*st.err);upScore();m.textContent='Rantai lengkap: sensor, mikrokontroler, relay, pompa. Galat: '+st.err+'.';const b=el('button','Lanjut ke pengaturan','b',st.m1.parentNode);b.onclick=()=>unlock(2)}}
+ else{st.err++;m.className='msg bad';m.textContent='Belum tepat. Petunjuk: sinyal bermula dari yang merasakan lahan, dan beban daya dinyalakan paling akhir.'}}
+
+/* ---------- Tahap 2: Parameter dan simulasi (VR) ---------- */
+function sim(th,dur){let m=[45,45,45];const ev=[.5,.7,1],dry=[0,0,0],mx=[45,45,45];let cur=0,t=0,sw=0;
+ for(let min=0;min<120;min++){let k=-1;for(let j=0;j<3;j++){const i=(cur+j)%3;if(m[i]<th){k=i;break}}
+  if(k>=0){if(k!==cur){cur=k;t=0;sw++}else{m[k]=Math.min(90,m[k]+5);t++;if(t>=dur){cur=(cur+1)%3;t=0;sw++}}}
+  for(let i=0;i<3;i++){m[i]=Math.max(0,m[i]-ev[i]);if(m[i]<30)dry[i]++;mx[i]=Math.max(mx[i],m[i])}}
+ return{m,dry,mx,sw}}
+function s2(){const s=$('#s2');s.textContent='';
+ el('h2','Atur logika gilir air',null,s);
+ el('p','Aturan desa: tidak ada petak, termasuk hilir, yang dibiarkan kering (di bawah 30%) lebih dari 10 menit, dan tanah tidak boleh tergenang (di atas 65%). Simulasi berjalan 2 jam.','mut',s);
+ const l1=el('label','Ambang kering (pompa menyala jika kelembapan di bawah): ',null,s),v1=el('b','40%',null,l1);
+ const r1=el('input',null,null,s);r1.type='range';r1.min=20;r1.max=80;r1.value=40;r1.oninput=()=>v1.textContent=r1.value+'%';
+ const l2=el('label','Durasi maksimum per petak sebelum katup bergilir: ',null,s),v2=el('b','4 menit',null,l2);
+ const r2=el('input',null,null,s);r2.type='range';r2.min=1;r2.max=10;r2.value=4;r2.oninput=()=>v2.textContent=r2.value+' menit';
+ const b=el('button','Jalankan simulasi','b',s);const out=el('div',null,null,s);
+ b.onclick=()=>{const r=sim(+r1.value,+r2.value);r.m.forEach((m,i)=>setBar(i,m));
+  const ok=r.dry.every(d=>d<=10)&&r.mx.every(x=>x<=65);st.ran=true;st.ok=ok;st.pts[1]=ok?30:15;upScore();
+  out.textContent='';const w=el('div',null,'tw',out),t=el('table',null,null,w);
+  const h=el('tr',null,null,t);['Petak','Akhir (%)','Menit kering','Puncak (%)'].forEach(x=>el('th',x,null,h));
+  ['Hulu','Tengah','Hilir'].forEach((n,i)=>{const tr=el('tr',null,null,t);[n,r.m[i].toFixed(0),r.dry[i],r.mx[i].toFixed(0)].forEach(x=>el('td',x,null,tr))});
+  el('p','Perpindahan katup: '+r.sw+' kali (semakin sedikit, semakin awet).','mut',out);
+  el('p',ok?'Berhasil. Semua petak aman, termasuk hilir. Boleh coba kombinasi lain, atau lanjut.':'Belum memenuhi aturan desa. Cek petak mana yang terlalu kering atau tergenang, lalu ubah parameter. Kamu juga bisa lanjut.',ok?'good':'bad',out);
+  if(!out.querySelector('.nx')){const n=el('button','Lanjut ke diagnosis','b nx',out);n.onclick=()=>unlock(3)}}}
+
+/* ---------- Tahap 3: Diagnosis dengan GenAI ---------- */
+const FAULTS=['sensor kelembapan drift sehingga pembacaan selalu terlalu basah','kontak relay lengket sehingga pompa tidak pernah mati','tegangan catu daya pompa turun sehingga pompa lemah','kabel sinyal dari mikrokontroler ke relay putus','selang atau katup tersumbat lumpur','program mikrokontroler hang sehingga tidak mengirim perintah'];
+const BANK=[
+{judul:'Pompa tidak menyala',gejala:'Petak hilir kering selama berjam-jam. Lampu mikrokontroler menyala dan sensor menunjukkan 18%, tetapi pompa diam.',titik_uji:[{nama:'Tegangan keluaran pin mikrokontroler',hasil:'5 V (sinyal ON terkirim)'},{nama:'Tegangan koil relay',hasil:'0 V'},{nama:'Tegangan di terminal pompa',hasil:'0 V'}],pilihan:['Sensor kelembapan drift','Kabel sinyal ke relay putus','Pompa rusak total','Catu daya pompa turun'],jawaban:1,petunjuk:'Sinyal ada di keluaran mikrokontroler tetapi hilang sebelum koil relay.',penjelasan:'Tegangan 5 V ada di pin tetapi 0 V di koil relay, jadi hambatan ada di jalur antara keduanya: kabel sinyal putus.'},
+{judul:'Petak tengah tergenang',gejala:'Petak tengah terus terisi walau tanah sudah basah. Sensor menunjukkan 12% sepanjang hari.',titik_uji:[{nama:'Sensor dicelup di air',hasil:'Tetap 12%'},{nama:'Sensor di tanah kering',hasil:'Tetap 12%'},{nama:'Respons relay terhadap perintah',hasil:'Normal'}],pilihan:['Relay lengket','Pompa kekurangan daya','Sensor rusak atau drift','Selang tersumbat'],jawaban:2,petunjuk:'Perhatikan: pembacaan tidak berubah meski kondisi diubah.',penjelasan:'Nilai sensor tidak merespons kondisi nyata, sedangkan relay normal. Sensor perlu dikalibrasi atau diganti.'}];
+function s3(){const s=$('#s3');s.textContent='';
+ el('h2','Diagnosis gangguan (dibuat GenAI)',null,s);
+ el('p','GenAI membuat skenario gangguan yang berbeda tiap sesi. Periksa titik uji, pilih penyebab, lalu jelaskan alasanmu.','mut',s);
+ const g=el('button','Buat skenario baru','b',s);st.box=el('div',null,null,s);
+ g.onclick=async()=>{g.disabled=true;st.box.textContent='GenAI sedang menyusun skenario…';st.ans=false;st.hint=false;let d=null,src='bank soal cadangan';
+  try{const sm=await claude.use('sample');if(sm){const f=FAULTS[Math.floor(Math.random()*FAULTS.length)],p=['hulu','tengah','hilir'][Math.floor(Math.random()*3)];
+   d=await sm.json('Kamu pembuat soal Mekatronika untuk mahasiswa vokasi. Buat SATU skenario gangguan sistem irigasi otomatis (sensor kelembapan, mikrokontroler, relay, pompa) di petak '+p+' sebuah desa. Penyebab sebenarnya: '+f+'. Jawab HANYA JSON: {"judul":str,"gejala":str (2-3 kalimat),"titik_uji":[{"nama":str,"hasil":str} x3, hasil berupa pengukuran yang konsisten dengan penyebab],"pilihan":[4 str penyebab],"jawaban":indeks 0-3 penyebab benar (acak),"petunjuk":str,"penjelasan":str}. Bahasa Indonesia.',{cache:false});src='GenAI'}}catch(e){d=null}
+  if(!d||!Array.isArray(d.pilihan)||d.pilihan.length<2||!Array.isArray(d.titik_uji)||typeof d.jawaban!=='number'){d=BANK[Math.floor(Math.random()*BANK.length)];src='bank soal cadangan'}
+  g.disabled=false;g.textContent='Buat skenario lain';render(d,src)}}
+function render(d,src){const b=st.box;b.textContent='';el('h2',String(d.judul),null,b);el('p',String(d.gejala),null,b);el('p','Sumber skenario: '+src,'mut',b);
+ el('p','Titik uji (tap untuk mengukur):',null,b);
+ d.titik_uji.forEach(t=>{const o=el('button','Ukur: '+t.nama,'opt',b);o.onclick=()=>{o.textContent=t.nama+' → '+t.hasil;o.classList.add('done')}});
+ el('p','Penyebab paling mungkin:',null,b);let sel=-1;const os=d.pilihan.map((p,i)=>{const o=el('button',String(p),'opt',b);o.onclick=()=>{sel=i;os.forEach(x=>x.classList.remove('sel'));o.classList.add('sel')};return o});
+ const ta=el('textarea',null,null,b);ta.placeholder='Jelaskan alasanmu (misalnya hasil ukur yang mendukung pilihanmu)';
+ const hb=el('button','Minta petunjuk (−5 poin)','b o',b),sb=el('button','Kirim jawaban','b',b),fb=el('div',null,'msg',b);
+ hb.onclick=()=>{st.hint=true;fb.className='msg';fb.textContent='Petunjuk: '+d.petunjuk};
+ sb.onclick=async()=>{if(sel<0){fb.className='msg bad';fb.textContent='Pilih satu penyebab dulu.';return}
+  sb.disabled=true;const ok=sel===d.jawaban;fb.className='msg';fb.textContent='GenAI menilai penalaranmu…';let sk=ok?70:30,um=String(d.penjelasan);
+  try{const sm=await claude.use('sample');if(sm){const r=await sm.json('Kamu dosen Mekatronika. Skenario: '+d.gejala+' Penyebab benar: '+d.pilihan[d.jawaban]+'. Mahasiswa memilih: '+d.pilihan[sel]+'. Alasan mahasiswa: "'+(ta.value||'(kosong)')+'". Nilai kualitas penalaran 0-100 dan beri umpan balik membangun 2-3 kalimat. Jawab HANYA JSON: {"skor":int,"umpan_balik":str}. Bahasa Indonesia.',{cache:false});
+   if(r&&typeof r.skor==='number'){sk=Math.max(0,Math.min(100,r.skor));um=String(r.umpan_balik)}}}catch(e){}
+  st.pts[2]=Math.max(0,(ok?20:5)+Math.round(sk/10)-(st.hint?5:0));st.ans=true;upScore();
+  fb.className='msg '+(ok?'good':'bad');fb.textContent=(ok?'Penyebab tepat. ':'Penyebab belum tepat. ')+'Skor penalaran '+sk+'/100. '+um+(ok?'':' Jawaban benar: '+d.pilihan[d.jawaban]+'. '+d.penjelasan);
+  if(!b.querySelector('.fin')){const n=el('button','Lihat hasil akhir','b fin',b);n.onclick=()=>unlock(4)}}}
+
+/* ---------- Tahap 4: Hasil ---------- */
+function final(){const s=$('#s4');s.textContent='';const tot=st.pts.reduce((a,b)=>a+b,0);
+ el('h2','Hasil akhir: '+tot+' dari 100',null,s);
+ [['Merakit rantai kendali',st.pts[0],40],['Mengatur logika gilir air',st.pts[1],30],['Diagnosis gangguan',st.pts[2],30]].forEach(r=>el('p',r[0]+': '+r[1]+' / '+r[2],null,s));
+ const b=el('button','Minta refleksi dari GenAI','b',s),o=el('div','','msg',s);
+ b.onclick=async()=>{b.disabled=true;o.textContent='GenAI menyusun refleksi…';
+  try{const sm=await claude.use('sample');if(!sm)throw 0;const r=await sm('Beri refleksi singkat (3-4 kalimat, bahasa Indonesia, nada menyemangati) untuk mahasiswa Mekatronika yang menyelesaikan latihan kendali irigasi otomatis. Galat merakit: '+st.err+'. Simulasi memenuhi aturan desa: '+(st.ok?'ya':'belum')+'. Skor diagnosis: '+st.pts[2]+' dari 30. Sebutkan satu hal yang perlu diperdalam.',{cache:false});o.textContent=r.text}
+  catch(e){o.textContent='Refleksi GenAI tidak tersedia saat ini. Tinjau kembali tahap yang skornya rendah.'}b.disabled=false}}
+s1();s2();s3();go(1);
+</script>
+</body>
+</html>
